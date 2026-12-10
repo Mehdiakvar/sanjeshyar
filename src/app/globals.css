@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Vazirmatn", "Segoe UI", Tahoma, ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+  body {
+    @apply bg-slate-50 text-slate-800 antialiased;
+  }
+  ::selection {
+    @apply bg-cyan-200 text-cyan-950;
+  }
+}
+
+/* اسلایدر مقیاس اتحاد درمانی */
+input[type="range"].srs-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 44px;
+  background: transparent;
+  direction: ltr;
+}
+input[type="range"].srs-range::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 9999px;
+  background: linear-gradient(to right, #fecaca, #fde68a 50%, #a5f3fc 100%);
+}
+input[type="range"].srs-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  background: #0e7490;
+  border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+input[type="range"].srs-range::-moz-range-track {
+  height: 10px;
+  border-radius: 9999px;
+  background: linear-gradient(to right, #fecaca, #fde68a 50%, #a5f3fc 100%);
+}
+input[type="range"].srs-range::-moz-range-thumb {
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  background: #0e7490;
+  border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+/* نمایش پیامک‌ها */
+.pre-wrap-fa {
+  white-space: pre-wrap;
+  word-break: break-word;
+  direction: rtl;
+}

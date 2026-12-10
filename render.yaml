@@ -1,0 +1,50 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Render Blueprint — سنجش‌یار (سیستم MBC)
+# راهنمای کامل فارسی: DEPLOY-fa.md
+# مرجع فیلدها: https://render.com/docs/blueprint-spec
+# ─────────────────────────────────────────────────────────────────────────────
+
+# پایگاه‌داده PostgreSQL (پلن رایگان — ۳۰ روز اعتبار؛ برای داده واقعی ارتقا دهید)
+databases:
+  - name: sanjeshyar-db
+    databaseName: sanjeshyar
+    plan: free
+    region: frankfurt # نزدیک‌ترین منطقه به ایران
+
+services:
+  - type: web
+    name: sanjeshyar
+    runtime: node
+    plan: free # بعد از ۱۵ دقیقه بی‌فعالیتی می‌خوابد؛ در پلن‌های پرداختی همیشه روشن
+    region: frankfurt
+    branch: main
+    # اسکریپت build: تعویض provider از SQLite به PostgreSQL + تولید کلاینت Prisma + ساخت Next
+    buildCommand: bash scripts/render-build.sh
+    startCommand: npm start
+    # پیش از هر استقرار: همگام‌سازی جداول با اسکیما (idempotent؛ داده‌ها حفظ می‌شوند)
+    preDeployCommand: npx prisma db push
+    # فقط بعد از اولین استقرار موفق: داده‌های نمایشی (درمانگر و مراجعان نمونه)
+    initialDeployHook: npm run db:seed
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      # رشته اتصال دیتابیس — به‌صورت خودکار از sanjeshyar-db تزریق می‌شود
+      - key: SANJESHYAR_DATABASE_URL
+        fromDatabase:
+          name: sanjeshyar-db
+          property: connectionString
+      # کلید رمزنگاری AES-256-GCM شماره‌های موبایل — مقدار قوی تصادفی خودکار
+      - key: APP_ENCRYPTION_KEY
+        generateValue: true
+      # تا زمان وصل‌شدن درگاه پیامک واقعی (کاوه‌نگار)، کد تایید روی صفحه نمایش داده می‌شود
+      - key: SMS_PROVIDER
+        value: console
+      # محرک امن نقطه پایانی زمان‌بند (POST /api/scheduler/run)
+      - key: CRON_SECRET
+        generateValue: true
