@@ -1,0 +1,241 @@
+// مدل داده — مطابق بخش ۵ PRD (MBC)
+// PK = کلید اصلی، FK = کلید خارجی
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("SANJESHYAR_DATABASE_URL")
+}
+
+// ─── Therapist ───────────────────────────────────────────────────────────────
+model Therapist {
+  id               String    @id @default(cuid())
+  phone            String    @unique
+  fullName         String?
+  licenseNo         String?
+  specialty        String?
+  timezone         String    @default("Asia/Tehran")
+  termsAcceptedAt  DateTime?
+  safetyMessage    String? // متن پیام حمایتی سفارشی برای هشدار ایمنی (بخش ۶.۴)
+  defaultInstruments Json?  // کد آزمون‌های بسته پیش‌فرض، مثل ["PHQ9","GAD7","SRS"]
+  alertSettings Json?  // قوانین هشدار پیکربندی‌پذیر فاز ۱ (۶.۳): {rciCutoff, noProgressSessions, dropoutDrop, disabledTypes[]}
+  status           String    @default("active")
+  createdAt        DateTime  @default(now())
+
+  sessions TherapistSession[]
+  clients  Client[]
+}
+
+model TherapistSession {
+  id          String    @id @default(cuid())
+  tokenHash   String    @unique
+  therapistId String
+  therapist   Therapist @relation(fields: [therapistId], references: [id], onDelete: Cascade)
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  expiresAt   DateTime // خروج خودکار پس از بی‌فعالیتی (نشت لغزان)
+}
+
+model OtpCode {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+}
+
+// ─── Client (مراجع) ──────────────────────────────────────────────────────────
+model Client {
+  id               String    @id @default(cuid())
+  therapistId      String
+  therapist        Therapist @relation(fields: [therapistId], references: [id], onDelete: Cascade)
+  displayName      String
+  pseudonymCode    String    @unique // شناسه داخلی ناشناس؛ در لینک‌ها نام استفاده نمی‌شود
+  phoneEncrypted   String? // AES-256-GCM در حالت سکون
+  phoneLast4       String?
+  dob              String? // تاریخ تولد میلادی ISO (نمایش شمسی)
+  therapyStartDate DateTime  @default(now())
+  primaryDx        String?
+  tags             String    @default("")
+  status           String    @default("active") // active/paused/discharged/erased
+  requireDobCheck  Boolean   @default(false) // احراز سبک: توکن + تأیید تاریخ تولد (بخش ۴.۴)
+  erasedAt         DateTime?
+  createdAt        DateTime  @default(now())
+
+  consents    Consent[]
+  assessments Assessment[]
+  alerts      Alert[]
+  schedules  Schedule[]
+
+  @@index([therapistId, status])
+}
+
+// ─── Consent (رضایت آگاهانه — گیت اجباری) ────────────────────────────────────
+model Consent {
+  id                String   @id @default(cuid())
+  clientId          String
+  client            Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  consentTextVersion String
+  acceptedAt        DateTime @default(now())
+  ip                String?
+  userAgent         String?
+  withdrawnAt       DateTime?
+}
+
+// ─── Instrument (تعریف مقیاس/آزمون — نسخه‌دار) ───────────────────────────────
+model Instrument {
+  id            String  @id @default(cuid())
+  code          String  @unique // مثل PHQ9
+  titleFa       String
+  introFa       String  @default("")
+  category      String // depression/anxiety/alliance/satisfaction/custom
+  type          String  @default("routine_scale") // routine_scale / clinician_test
+  numItems      Int
+  estMinutes    Int     @default(3)
+  direction     String  @default("lower_better") // برای مقیاس اتحاد: higher_better
+  scoringRule   Json // {method, reverse[], likertMap} — پیکربندی‌پذیر و نسخه‌دار (۶.۱)
+  interpretationRule Json // {bands:[{min,max,key,label,color}], thresholds:{...}}
+  licenseStatus String  @default("free") // free/commercial/restricted (۹.۴)
+  licenseNotes  String  @default("")
+  active        Boolean @default(true)
+  version       Int     @default(1)
+
+  items       InstrumentItem[]
+  assessments Assessment[]
+  schedules   Schedule[]
+}
+
+model InstrumentItem {
+  id            String     @id @default(cuid())
+  instrumentId  String
+  instrument    Instrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  order         Int
+  textFa        String
+  responseType  String     @default("likert") // likert / range
+  optionsJson   Json // {labels:[..], values:[..]} یا {min,max,lowLabel,highLabel}
+  reverseScored Boolean    @default(false)
+  safetyFlag    Boolean    @default(false) // مثل آیتم خودکشی PHQ-9 (۹)
+
+  responses Response[]
+
+  @@unique([instrumentId, order])
+}
+
+// ─── Assessment (یک نمونه ارسال‌شده) ─────────────────────────────────────────
+model Assessment {
+  id              String     @id @default(cuid())
+  clientId        String
+  client          Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  instrumentId    String
+  instrument      Instrument @relation(fields: [instrumentId], references: [id])
+  assignedBy      String
+  bundleKey       String? // بسته سنجش: چند فرم با یک پیامک
+  status          String     @default("sent") // scheduled/sent/opened/completed/expired
+  accessTokenHash String     @unique // توکن یک‌بارمصرف، به‌صورت هش ذخیره می‌شود
+  tokenExpiresAt  DateTime
+  scheduledAt     DateTime?
+  sentAt          DateTime?
+  openedAt        DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime   @default(now())
+
+  responses Response[]
+  score     Score?
+  alerts    Alert[]
+
+  @@index([clientId, instrumentId, createdAt])
+  @@index([bundleKey])
+}
+
+model Response {
+  id           String          @id @default(cuid())
+  assessmentId String
+  assessment   Assessment      @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  itemId       String
+  item         InstrumentItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  value        Int
+  createdAt    DateTime        @default(now())
+}
+
+model Score {
+  id                String     @id @default(cuid())
+  assessmentId      String     @unique
+  assessment        Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  rawScore          Int
+  subscales         Json?
+  severityBand      String? // کلید باند شدت
+  changeFromPrevious Int? // تغییر نسبت به نوبت قبل
+  rciValue         Float? // شاخص تغییر قابل‌اعتماد — فاز ۱ (۶.۲)
+  reliableChange    Boolean    @default(false) // |RCI| ≥ قطع معناداری (پیش‌فرض ۱.۹۶)
+  interpretationDraft String? // پیش‌نویس تفسیر آزمون تخصصی — فاز ۱ (۴.۶)
+  computedAt        DateTime   @default(now())
+}
+
+// ─── Alert (هشدار — بخش ۶.۳) ─────────────────────────────────────────────────
+model Alert {
+  id            String      @id @default(cuid())
+  clientId      String
+  client        Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  assessmentId  String?
+  assessment    Assessment? @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  type          String // deterioration / no_progress / dropout_risk / safety
+  severity      String // info / warning / critical
+  status        String      @default("open") // open/acknowledged/resolved
+  message       String
+  meta          Json?
+  createdAt     DateTime    @default(now())
+  acknowledgedAt DateTime?
+  resolvedAt    DateTime?
+
+  @@index([clientId, status])
+}
+
+// ─── Schedule (زمان‌بندی دوره‌ای) ────────────────────────────────────────────
+model Schedule {
+  id           String      @id @default(cuid())
+  clientId     String
+  client       Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  instrumentId String
+  instrument   Instrument  @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  frequency    String // weekly/biweekly/per_session/once
+  nextDueAt    DateTime?
+  active       Boolean     @default(true)
+  lastRunAt    DateTime?
+
+  @@unique([clientId, instrumentId])
+}
+
+// ─── AuditLog (ثبت هر دسترسی به داده بالینی) ────────────────────────────────
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String // شناسه درمانگر | "client:<pseudonym>" | "system"
+  actorRole String // therapist/client/system
+  action    String
+  entity    String
+  entityId  String?
+  ip        String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+}
+
+// ─── SmsLog (صندوق خروجی پیامک — محیط توسعه/پایش) ──────────────────────────
+model SmsLog {
+  id        String   @id @default(cuid())
+  to        String
+  message   String
+  provider  String   @default("console")
+  status    String   @default("sent")
+  createdAt DateTime @default(now())
+}
