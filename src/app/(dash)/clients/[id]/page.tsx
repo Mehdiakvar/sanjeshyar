@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { getCurrentTherapist } from "@/lib/session";
 import { getClientSummary, listInstruments } from "@/lib/queries";
@@ -39,12 +40,40 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="space-y-5">
+      {/* ─── پرچم قرمز ریسک — بالای پرونده ─── */}
+      {summary.redFlag && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-red-500 bg-red-50 px-5 py-4 shadow-sm">
+          <TriangleAlert className="h-8 w-8 text-red-600" />
+          <div>
+            <p className="text-sm font-black text-red-800">پرچم قرمز ریسک — پروندهٔ پرخطر</p>
+            <p className="mt-0.5 text-xs leading-6 text-red-700">
+              {summary.redFlagNote ?? "ریسک بالا در ارزیابی بالینی"}
+              {summary.redFlagAtISO && (
+                <span className="font-normal text-red-500"> — فعال‌شده از {jDateTime(new Date(summary.redFlagAtISO))}</span>
+              )}{" "}
+              — وضعیت ایمنی در هر جلسه مجدد ارزیابی و در فرم پذیرش یا یادداشت جلسه به‌روزرسانی شود.
+            </p>
+          </div>
+          <Link
+            href={`/clients/${summary.client.id}/intake`}
+            className="ms-auto rounded-xl border border-red-500 bg-white px-4 py-2 text-sm font-bold text-red-700 transition hover:bg-red-100"
+          >
+            بازنگانی ارزیابی ریسک
+          </Link>
+        </div>
+      )}
+
       {/* ─── سربرگ پرونده ─── */}
       <SectionCard>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-black text-slate-900">{summary.client.displayName}</h1>
+              {summary.redFlag && (
+                <span className="rounded-full border border-red-300 bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-700">
+                  پرچم قرمز
+                </span>
+              )}
               <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-bold text-slate-600">
                 {STATUS_LABELS[summary.client.status] ?? summary.client.status}
               </span>
@@ -70,13 +99,34 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-          <ClientActions clientId={summary.client.id} status={summary.client.status} displayName={summary.client.displayName} />
-          <Link
-            href={`/clients/${summary.client.id}/report`}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800 transition hover:bg-cyan-50"
-          >
-            گزارش و چاپ / PDF
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <ClientActions clientId={summary.client.id} status={summary.client.status} displayName={summary.client.displayName} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/clients/${summary.client.id}/intake`}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-bold transition hover:bg-cyan-50 ${
+                summary.intake
+                  ? "border-teal-600/40 text-teal-700"
+                  : "border-cyan-700 text-cyan-800"
+              }`}
+              title={summary.intake ? `آخرین ذخیره: ${jDate(new Date(summary.intake.updatedAtISO))}` : "تکمیل نشده"}
+            >
+              فرم پذیرش {summary.intake ? "(تکمیل‌شده)" : "(تکمیل نشده)"}
+            </Link>
+            <Link
+              href={`/clients/${summary.client.id}/notes`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800 transition hover:bg-cyan-50"
+            >
+              یادداشت‌های جلسه ({faNum(summary.noteCount)})
+            </Link>
+            <Link
+              href={`/clients/${summary.client.id}/report`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800 transition hover:bg-cyan-50"
+            >
+              گزارش و چاپ / PDF
+            </Link>
+          </div>
         </div>
       </SectionCard>
 

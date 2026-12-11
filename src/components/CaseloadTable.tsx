@@ -114,6 +114,11 @@ export default function CaseloadTable({ rows }: { rows: CaseloadRow[] }) {
                   </Link>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400">
                     <span dir="ltr">{r.pseudonymCode}</span>
+                    {r.redFlag && (
+                      <span className="rounded-full border border-red-300 bg-red-100 px-1.5 py-0.5 font-bold text-red-700">
+                        پرچم قرمز ریسک
+                      </span>
+                    )}
                     {!r.consentGiven && (
                       <span className="rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 font-bold text-red-600">
                         بدون رضایت

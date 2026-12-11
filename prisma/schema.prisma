@@ -68,13 +68,18 @@ model Client {
   tags             String    @default("")
   status           String    @default("active") // active/paused/discharged/erased
   requireDobCheck  Boolean   @default(false) // احراز سبک: توکن + تأیید تاریخ تولد (بخش ۴.۴)
+  redFlag          Boolean   @default(false) // پرچم قرمز بالینی — ریسک بالا در فرم پذیرش/یادداشت‌ها
+  redFlagNote      String?   // شرح کوتاه علت پرچم قرمز
+  redFlagAt        DateTime? // زمان آخرین فعال‌سازی پرچم
   erasedAt         DateTime?
   createdAt        DateTime  @default(now())
 
-  consents    Consent[]
-  assessments Assessment[]
-  alerts      Alert[]
-  schedules  Schedule[]
+  consents      Consent[]
+  assessments   Assessment[]
+  alerts        Alert[]
+  schedules     Schedule[]
+  intake        Intake?
+  progressNotes ProgressNote[]
 
   @@index([therapistId, status])
 }
@@ -212,6 +217,37 @@ model Schedule {
   lastRunAt    DateTime?
 
   @@unique([clientId, instrumentId])
+}
+
+// ─── Intake (فرم پذیرش و ارزیابی اولیه — یک نسخه به ازای هر مراجع) ──────────
+model Intake {
+  id        String   @id @default(cuid())
+  clientId  String   @unique
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  data      Json // ساختار نسخه‌دار IntakeData (lib/intake.ts): CC / HPI / Risk / MSE / History / Substance / Dx
+  createdBy String // درمانگر ایجادکننده
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+}
+
+// ─── ProgressNote (یادداشت جلسه — SOAP / DAP / CBT / Schema / Psychodynamic / ACT) ──
+model ProgressNote {
+  id        String    @id @default(cuid())
+  clientId  String
+  client    Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  format    String // soap / dap / cbt / schema / psychodynamic / act
+  sessionNo Int? // شماره جلسه (اختیاری)
+  content   Json // ساختار نسخه‌دار مطابق format — lib/notes.ts
+  summary   String   @default("") // خط اول یادداشت برای فهرست‌ها
+  riskFlag  Boolean   @default(false) // یادداشت حاوی نکته پرخطر
+  signedAt  DateTime? // امضای الکترونیک درمانگر (تغییرپذیر تا قبل از امضا)
+  createdBy String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([clientId, createdAt])
 }
 
 // ─── AuditLog (ثبت هر دسترسی به داده بالینی) ────────────────────────────────

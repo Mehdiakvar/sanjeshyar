@@ -28,6 +28,16 @@ export type AuditAction =
   | "caseload_view"
   | "report_view"
   | "report_export"
+  | "intake_view"
+  | "intake_save"
+  | "note_view"
+  | "note_create"
+  | "note_update"
+  | "note_delete"
+  | "note_sign"
+  | "red_flag_on"
+  | "red_flag_off"
+  | "dx_search"
   | "scheduler_run"
   | "sms_outbox_view";
 
@@ -81,6 +91,16 @@ export const AUDIT_LABELS: Record<string, string> = {
   caseload_view: "مشاهده فهرست مراجعان",
   report_view: "مشاهده گزارش روند",
   report_export: "خروجی PDF گزارش",
+  intake_view: "مشاهده فرم پذیرش",
+  intake_save: "ذخیره فرم پذیرش",
+  note_view: "مشاهده یادداشت جلسه",
+  note_create: "ثبت یادداشت جلسه",
+  note_update: "ویرایش یادداشت جلسه",
+  note_delete: "حذف یادداشت جلسه",
+  note_sign: "امضای یادداشت جلسه",
+  red_flag_on: "فعال‌سازی پرچم قرمز پرونده",
+  red_flag_off: "پایان پرچم قرمز پرونده",
+  dx_search: "جستجوی تشخیص DSM-5-TR/ICD-11",
   scheduler_run: "اجرای زمان‌بند",
   sms_outbox_view: "مشاهده صندوق پیامک توسعه",
 };

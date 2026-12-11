@@ -21,6 +21,17 @@ grep -q 'provider = "postgresql"' prisma/schema.prisma \
 # تولید کلاینت Prisma با موتور PostgreSQL
 npx prisma generate
 
+# همگام‌سازی جداول با دیتابیس عملیاتی PostgreSQL در همان زمان build
+# (پلن رایگانِ Render دستور preDeployCommand را اجرا نمی‌کند؛ به همین دلیل
+#  این کار اینجا انجام می‌شود. دستور idempotent است: فقط جدول‌های جدید
+#  اضافه/تغییر می‌کند و داده‌های موجود حفظ می‌شوند.)
+if [ -n "${SANJESHYAR_DATABASE_URL:-}" ]; then
+  echo "== prisma db push (schema sync در build) =="
+  npx prisma db push --skip-generate
+else
+  echo "WARN: SANJESHYAR_DATABASE_URL تنظیم نشده — از db push صرف‌نظر شد"
+fi
+
 # ساخت نسخه عملیاتی Next.js
 npx next build
 
