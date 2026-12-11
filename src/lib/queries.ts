@@ -36,6 +36,7 @@ export type CaseloadRow = {
   clientStatus: string;
   tags: string;
   consentGiven: boolean;
+  redFlag: boolean;
   trendStatus: CaseloadStatusKey;
   openSafety: number;
   openWarnings: number;
@@ -185,6 +186,7 @@ export async function getCaseload(therapistId: string): Promise<CaseloadRow[]> {
       clientStatus: client.status,
       tags: client.tags,
       consentGiven,
+      redFlag: client.redFlag,
       trendStatus,
       openSafety,
       openWarnings,
@@ -198,6 +200,10 @@ export async function getCaseload(therapistId: string): Promise<CaseloadRow[]> {
 }
 
 export type ClientSummary = {
+  /** پرچم قرمز ریسک (آینهٔ سطح بالا برای نمایش در سربرگ صفحات) */
+  redFlag: boolean;
+  redFlagNote: string | null;
+  redFlagAtISO: string | null;
   client: {
     id: string;
     displayName: string;
@@ -209,8 +215,17 @@ export type ClientSummary = {
     tags: string;
     status: string;
     requireDobCheck: boolean;
+    redFlag: boolean;
+    redFlagNote: string | null;
+    redFlagAtISO: string | null;
     createdAtISO: string;
   };
+  intake: {
+    id: string;
+    createdAtISO: string;
+    updatedAtISO: string;
+  } | null;
+  noteCount: number;
   consent: { acceptedAtISO: string; version: string } | null;
   trends: InstrumentTrend[];
   openAlerts: {
@@ -282,6 +297,10 @@ export async function getClientSummary(
     prisma.instrument.findMany({ where: { active: true }, include: { items: true } }),
     prisma.alert.findMany({ where: { clientId }, orderBy: { createdAt: "desc" }, take: 30 }),
     prisma.schedule.findMany({ where: { clientId }, include: { instrument: true } }),
+  ]);
+  const [intake, noteCount] = await Promise.all([
+    prisma.intake.findUnique({ where: { clientId } }),
+    prisma.progressNote.count({ where: { clientId } }),
   ]);
 
   const ruleByCode = new Map(
@@ -370,6 +389,9 @@ export async function getClientSummary(
   }));
 
   return {
+    redFlag: client.redFlag,
+    redFlagNote: client.redFlagNote,
+    redFlagAtISO: client.redFlagAt?.toISOString() ?? null,
     client: {
       id: client.id,
       displayName: client.displayName,
@@ -381,8 +403,19 @@ export async function getClientSummary(
       tags: client.tags,
       status: client.status,
       requireDobCheck: client.requireDobCheck,
+      redFlag: client.redFlag,
+      redFlagNote: client.redFlagNote,
+      redFlagAtISO: client.redFlagAt?.toISOString() ?? null,
       createdAtISO: client.createdAt.toISOString(),
     },
+    intake: intake
+      ? {
+          id: intake.id,
+          createdAtISO: intake.createdAt.toISOString(),
+          updatedAtISO: intake.updatedAt.toISOString(),
+        }
+      : null,
+    noteCount,
     consent: consent
       ? { acceptedAtISO: consent.acceptedAt.toISOString(), version: consent.consentTextVersion }
       : null,
