@@ -1,6 +1,6 @@
-import { notFound } from "next/navigation";
-import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { TriangleAlert, ClipboardList, NotebookPen, FileDown, ChevronLeft } from "lucide-react";
 import { getCurrentTherapist } from "@/lib/session";
 import { getClientSummary, listInstruments } from "@/lib/queries";
 import { logAudit } from "@/lib/audit";
@@ -9,13 +9,13 @@ import SendAssessmentCard from "@/components/SendAssessmentCard";
 import ClientActions from "@/components/ClientActions";
 import AlertActions from "@/components/AlertActions";
 import ScheduleControls from "@/components/ScheduleControls";
-import { BandBadge, DeltaBadge, RciBadge, SectionCard } from "@/components/ui";
-import { ALERT_SEVERITY_STYLES, ALERT_TYPE_LABELS, BAND_STYLES } from "@/lib/bands";
+import { BandBadge, DeltaBadge, EmptyState, RciBadge, SectionCard } from "@/components/ui";
+import { ALERT_SEVERITY_STYLES, ALERT_TYPE_LABELS } from "@/lib/bands";
 import { jDate, jDateTime } from "@/lib/jalali";
 import { faNum } from "@/lib/fa";
 import { DEFAULT_SAFETY_MESSAGE } from "@/lib/constants";
 
-export const metadata = { title: "خلاصه پیش‌جلسه" };
+export const metadata = { title: "پروندهٔ مراجع" };
 
 const STATUS_LABELS: Record<string, string> = {
   active: "در حال درمان",
@@ -23,8 +23,24 @@ const STATUS_LABELS: Record<string, string> = {
   discharged: "خاتمه‌یافته",
 };
 
-export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
+type TabKey = "summary" | "history" | "send";
+
+const TABS: { key: TabKey; label: string }[] = [
+  { key: "summary", label: "خلاصهٔ جلسه" },
+  { key: "history", label: "تاریخچه و تفسیر" },
+  { key: "send", label: "ارسال و زمان‌بندی" },
+];
+
+export default async function ClientPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { id } = await params;
+  const sp = await searchParams;
+  const tab: TabKey = sp.tab === "history" || sp.tab === "send" ? sp.tab : "summary";
   const t = await getCurrentTherapist();
   if (!t) return null;
 
@@ -32,18 +48,23 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   if (!summary) notFound();
 
   // ثبت دسترسی به داده بالینی (۹.۱)
-  await logAudit({ actorId: t.id, actorRole: "therapist", action: "client_view", entity: "Client", entityId: id, meta: { view: "page" } });
+  await logAudit({ actorId: t.id, actorRole: "therapist", action: "client_view", entity: "Client", entityId: id, meta: { view: "page", tab } });
 
   const instrumentsAll = await listInstruments();
   const instruments = instrumentsAll.filter((i) => i.active); // گیت مجوز: فقط آزمون‌های فعال قابل ارسال
   const defaults = Array.isArray(t.defaultInstruments) ? (t.defaultInstruments as string[]).filter((c) => instruments.some((i) => i.code === c)) : ["PHQ9", "GAD7", "SRS"].filter((c) => instruments.some((i) => i.code === c));
 
+  const hasCritical = summary.openAlerts.some((a) => a.severity === "critical");
+  const initial = Array.from(summary.client.displayName.trim())[0] ?? "؟";
+
+  const tabHref = (k: TabKey) => `/clients/${id}${k === "summary" ? "" : `?tab=${k}`}`;
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* ─── پرچم قرمز ریسک — بالای پرونده ─── */}
       {summary.redFlag && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-red-500 bg-red-50 px-5 py-4 shadow-sm">
-          <TriangleAlert className="h-8 w-8 text-red-600" />
+          <TriangleAlert className="h-8 w-8 shrink-0 text-red-600" />
           <div>
             <p className="text-sm font-black text-red-800">پرچم قرمز ریسک — پروندهٔ پرخطر</p>
             <p className="mt-0.5 text-xs leading-6 text-red-700">
@@ -55,18 +76,22 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
             </p>
           </div>
           <Link
-            href={`/clients/${summary.client.id}/intake`}
+            href={`/clients/${summary.client.id}/intake/edit`}
             className="ms-auto rounded-xl border border-red-500 bg-white px-4 py-2 text-sm font-bold text-red-700 transition hover:bg-red-100"
           >
-            بازنگانی ارزیابی ریسک
+            بازنگری ارزیابی ریسک
           </Link>
         </div>
       )}
 
-      {/* ─── سربرگ پرونده ─── */}
-      <SectionCard>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+      {/* ─── سربرگ فشردهٔ پرونده ─── */}
+      <SectionCard className="!p-4 sm:!p-5">
+        <div className="flex flex-wrap items-center gap-4">
+          {/* آواتار */}
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-cyan-700 text-2xl font-black text-white">
+            {initial}
+          </span>
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-black text-slate-900">{summary.client.displayName}</h1>
               {summary.redFlag && (
@@ -79,143 +104,254 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
               </span>
               {summary.consent ? (
                 <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
-                  رضایت ثبت‌شده ({jDate(new Date(summary.consent.acceptedAtISO))})
+                  رضایت ثبت‌شده
                 </span>
               ) : (
                 <span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-600">
-                  رضایت هنوز ثبت نشده — گیت رضایت فعال است
+                  رضایت هنوز ثبت نشده
                 </span>
               )}
             </div>
-            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">
-              <span>شناسه ناشناس: <span dir="ltr" className="font-mono">{summary.client.pseudonymCode}</span></span>
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+              <span>شناسه ناشناس: <span dir="ltr" className="font-mono text-slate-500">{summary.client.pseudonymCode}</span></span>
               {summary.client.phone && (
-                <span>موبایل: <span dir="ltr" className="font-mono">{faNum(summary.client.phone)}</span></span>
+                <span>موبایل: <span dir="ltr" className="font-mono text-slate-500">{faNum(summary.client.phone)}</span></span>
               )}
               <span>شروع درمان: {jDate(new Date(summary.client.therapyStartISO))}</span>
-              {summary.client.primaryDx && <span>تشخیص اولیه: {summary.client.primaryDx}</span>}
-              {summary.client.tags && <span>برچسب‌ها: {summary.client.tags}</span>}
+              {summary.client.primaryDx && <span>تشخیص اولیه: <span className="text-slate-500">{summary.client.primaryDx}</span></span>}
+              {summary.client.tags && <span>برچسب‌ها: <span className="text-slate-500">{summary.client.tags}</span></span>}
+              {summary.client.phone && summary.consent && (
+                <span className="text-slate-300">رضایت: {jDate(new Date(summary.consent.acceptedAtISO))}</span>
+              )}
             </p>
           </div>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <div className="flex flex-wrap items-center gap-2">
             <ClientActions clientId={summary.client.id} status={summary.client.status} displayName={summary.client.displayName} />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href={`/clients/${summary.client.id}/intake`}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-bold transition hover:bg-cyan-50 ${
-                summary.intake
-                  ? "border-teal-600/40 text-teal-700"
-                  : "border-cyan-700 text-cyan-800"
-              }`}
-              title={summary.intake ? `آخرین ذخیره: ${jDate(new Date(summary.intake.updatedAtISO))}` : "تکمیل نشده"}
-            >
-              فرم پذیرش {summary.intake ? "(تکمیل‌شده)" : "(تکمیل نشده)"}
-            </Link>
-            <Link
-              href={`/clients/${summary.client.id}/notes`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800 transition hover:bg-cyan-50"
-            >
-              یادداشت‌های جلسه ({faNum(summary.noteCount)})
-            </Link>
-            <Link
-              href={`/clients/${summary.client.id}/report`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800 transition hover:bg-cyan-50"
-            >
-              گزارش و چاپ / PDF
-            </Link>
-          </div>
+        </div>
+
+        {/* اکشن‌های اصلی پرونده */}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+          <Link
+            href={`/clients/${summary.client.id}/intake`}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-bold transition hover:bg-cyan-50 ${
+              summary.intake
+                ? "border-teal-600/40 text-teal-700"
+                : "border-cyan-700 bg-cyan-50 text-cyan-800"
+            }`}
+            title={summary.intake ? `آخرین ذخیره: ${jDate(new Date(summary.intake.updatedAtISO))}` : "تکمیل نشده"}
+          >
+            <ClipboardList className="h-4 w-4" />
+            فرم پذیرش {summary.intake ? "(تکمیل‌شده)" : "(تکمیل نشده)"}
+          </Link>
+          <Link
+            href={`/clients/${summary.client.id}/notes`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800 transition hover:bg-cyan-50"
+          >
+            <NotebookPen className="h-4 w-4" />
+            یادداشت‌های جلسه {faNum(summary.noteCount) !== "۰" ? `(${faNum(summary.noteCount)})` : ""}
+          </Link>
+          <Link
+            href={`/clients/${summary.client.id}/report`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800 transition hover:bg-cyan-50"
+          >
+            <FileDown className="h-4 w-4" />
+            گزارش و چاپ / PDF
+          </Link>
         </div>
       </SectionCard>
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        {/* ─── ستون اصلی: نمودار روند (AC4) ─── */}
-        <div className="space-y-5 lg:col-span-2">
-          {summary.trends.length === 0 ? (
-            <SectionCard title="روند نمرات">
-              <p className="py-6 text-center text-sm text-slate-500">
-                هنوز نوبت سنجش کاملی ثبت نشده است. پس از تکمیل اولین فرم توسط مراجع، روند نمرات اینجا نمایش داده
-                می‌شود.
-              </p>
-            </SectionCard>
-          ) : (
-            summary.trends.map((tr) => (
-              <SectionCard
-                key={tr.code}
-                title={tr.titleFa}
-                extra={
-                  tr.latest && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-3xl font-black text-slate-900">{faNum(tr.latest.raw)}</span>
-                      <div className="flex flex-col items-start gap-1">
-                        <BandBadge band={tr.latest.band} />
-                        <DeltaBadge change={tr.latest.change} direction={tr.direction} />
-                        <RciBadge rci={tr.latest.rci} reliable={tr.latest.reliableChange} />
-                      </div>
-                    </div>
-                  )
-                }
-              >
-                <TrendChart
-                  points={tr.points}
-                  bands={(tr.rule?.bands ?? []).map((b) => ({ min: b.min, max: b.max, label: b.label, color: b.color }))}
-                  yMax={Math.max(...(tr.rule?.bands ?? [{ max: tr.latest?.raw ?? 20 }]).map((b) => b.max)) + 1}
-                  direction={tr.direction}
-                />
-                {tr.code === "PHQ9" && (
-                  <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-5 text-slate-500">
-                    آیتم ۹ (افکار آسیب به خود) به‌صورت پرچم ایمنی رصد می‌شود؛ پاسخ مثبت به‌طور فوری هشدار بحرانی
-                    می‌سازد.
+      {/* ─── نوار تب‌ها ─── */}
+      <div className="flex flex-wrap items-center gap-2">
+        {TABS.map((tb) => {
+          const active = tb.key === tab;
+          const badge =
+            tb.key === "history"
+              ? summary.history.filter((h) => h.status === "completed").length
+              : tb.key === "send"
+                ? summary.pendingForms.length
+                : 0;
+          return (
+            <Link
+              key={tb.key}
+              href={tabHref(tb.key)}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+                active
+                  ? "bg-cyan-700 text-white shadow-sm"
+                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {tb.label}
+              {badge > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[11px] font-black ${
+                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {faNum(badge)}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </div>
+
+      {/* ═══════════════ تب ۱: خلاصهٔ جلسه ═══════════════ */}
+      {tab === "summary" && (
+        <div className="space-y-4">
+          {/* کاشی‌های نگاه سریع */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            {summary.trends.map((tr) =>
+              tr.latest ? (
+                <Link
+                  key={tr.code}
+                  href={`#trend-${tr.code}`}
+                  className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-cyan-300 hover:shadow"
+                  title={`روند ${tr.titleFa}`}
+                >
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
+                    <span dir="ltr" className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">{tr.code}</span>
+                    <span className="truncate">{tr.titleFa}</span>
                   </p>
-                )}
-              </SectionCard>
-            ))
-          )}
+                  <div className="mt-2 flex items-end justify-between gap-2">
+                    <span className="text-3xl font-black leading-none text-slate-900">{faNum(tr.latest.raw)}</span>
+                    <span className="flex flex-col items-end gap-1">
+                      <BandBadge band={tr.latest.band} />
+                      <DeltaBadge change={tr.latest.change} direction={tr.direction} />
+                    </span>
+                  </div>
+                </Link>
+              ) : null
+            )}
 
-          {/* پیش‌نویس تفسیر آزمون‌های تخصصی (۴.۶ — فاز ۱) */}
-          {summary.interpretationDrafts.length > 0 && (
-            <SectionCard title="پیش‌نویس تفسیر آزمون‌های تخصصی">
-              <p className="mb-3 text-xs leading-5 text-slate-500">
-                این متن‌ها به‌صورت خودکار تولید شده‌اند، تشخیص نیستند و جایگزین قضاوت بالینی نیستند؛ پیش از
-                گفت‌وگو با مراجع بازبینی شوند.
-              </p>
-              <div className="space-y-2">
-                {summary.interpretationDrafts.map((d) => (
-                  <details key={d.assessmentId} className="rounded-xl border border-slate-200 bg-slate-50/60">
-                    <summary className="cursor-pointer px-4 py-2.5 text-sm">
-                      <span className="font-bold text-slate-800">{d.instrumentTitle}</span>
-                      <span className="ms-2 text-xs text-slate-500">— {jDate(new Date(d.dateISO))}</span>
-                      <span className="ms-2 rounded-full bg-cyan-50 px-2 py-0.5 text-[11px] font-bold text-cyan-700">
-                        نمره {faNum(d.raw)}
-                      </span>
-                    </summary>
-                    <p className="whitespace-pre-wrap border-t border-slate-200 px-4 py-3 text-[13px] leading-7 text-slate-700">
-                      {d.draft}
-                    </p>
-                  </details>
-                ))}
+            <Link
+              href="#alerts"
+              className={`rounded-2xl border p-4 shadow-sm transition hover:shadow ${
+                hasCritical
+                  ? "border-red-200 bg-red-50 hover:border-red-300"
+                  : summary.openAlerts.length > 0
+                    ? "border-amber-200 bg-amber-50 hover:border-amber-300"
+                    : "border-emerald-200 bg-emerald-50"
+              }`}
+            >
+              <p className="text-xs font-bold text-slate-500">هشدارهای باز</p>
+              <div className="mt-2 flex items-end justify-between">
+                <span className={`text-3xl font-black leading-none ${hasCritical ? "text-red-700" : summary.openAlerts.length > 0 ? "text-amber-700" : "text-emerald-700"}`}>
+                  {faNum(summary.openAlerts.length)}
+                </span>
+                <span className="text-[11px] font-bold text-slate-400">
+                  {hasCritical ? "شامل بحرانی" : summary.openAlerts.length > 0 ? "رسیدگی شود" : "بدون هشدار"}
+                </span>
               </div>
-            </SectionCard>
-          )}
+            </Link>
 
-          {/* پاسخ‌های پرچم‌دار ایمنی */}
-          {summary.flaggedResponses.length > 0 && (
-            <SectionCard title="پاسخ‌های قابل‌توجه (آیتم ایمنی)">
-              <ul className="space-y-2">
-                {summary.flaggedResponses.map((f, i) => (
-                  <li key={i} className="rounded-xl border border-red-100 bg-red-50/60 px-3 py-2 text-sm">
-                    <span className="font-bold text-red-700">{jDate(new Date(f.dateISO))}</span>
-                    <span className="text-red-800"> — «{f.itemText}»</span>
-                    <span className="text-red-600"> (نمره {faNum(f.value)} از {faNum(f.maxValue)})</span>
+            <Link
+              href={tabHref("send")}
+              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-cyan-300 hover:shadow"
+            >
+              <p className="text-xs font-bold text-slate-500">فرم‌های در انتظار مراجع</p>
+              <div className="mt-2 flex items-end justify-between">
+                <span className="text-3xl font-black leading-none text-slate-900">{faNum(summary.pendingForms.length)}</span>
+                <span className="text-[11px] font-bold text-slate-400">{summary.pendingForms.length > 0 ? "ارسال و پیگیری" : "بدون فرم فعال"}</span>
+              </div>
+            </Link>
+
+            <Link
+              href={`/clients/${id}/notes`}
+              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-cyan-300 hover:shadow"
+            >
+              <p className="text-xs font-bold text-slate-500">یادداشت‌های جلسه</p>
+              <div className="mt-2 flex items-end justify-between">
+                <span className="text-3xl font-black leading-none text-slate-900">{faNum(summary.noteCount)}</span>
+                <span className="inline-flex items-center text-[11px] font-bold text-cyan-700">
+                  مشاهده <ChevronLeft className="h-3 w-3" />
+                </span>
+              </div>
+            </Link>
+          </div>
+
+          {/* هشدارهای باز — ایمنی هر جلسه */}
+          {summary.openAlerts.length > 0 && (
+            <SectionCard id="alerts" title={`هشدارهای باز (${faNum(summary.openAlerts.length)})`}>
+              <ul className="space-y-3">
+                {summary.openAlerts.map((a) => (
+                  <li
+                    key={a.id}
+                    className={`rounded-xl border p-3 text-sm ${
+                      a.severity === "critical" ? "border-red-200 bg-red-50" : "border-amber-200 bg-amber-50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${ALERT_SEVERITY_STYLES[a.severity]?.chip}`}>
+                        {ALERT_SEVERITY_STYLES[a.severity]?.label ?? a.severity}
+                      </span>
+                      <span className="text-xs font-bold text-slate-600">{ALERT_TYPE_LABELS[a.type] ?? a.type}</span>
+                      <span className="ms-auto text-[11px] text-slate-400">{jDate(new Date(a.createdAtISO))}</span>
+                    </div>
+                    <p className={`mt-2 leading-6 ${a.severity === "critical" ? "text-red-800" : "text-amber-800"}`}>
+                      {a.message}
+                    </p>
+                    {a.severity === "critical" && (
+                      <p className="mt-2 text-[11px] leading-5 text-red-500">
+                        طبق پروتکل ایمنی، این هشدار تا رسیدگی درمانگر باز می‌ماند.
+                      </p>
+                    )}
+                    <div className="mt-2">
+                      <AlertActions alertId={a.id} status="open" />
+                    </div>
                   </li>
                 ))}
               </ul>
             </SectionCard>
           )}
 
-          {/* تاریخچه ارسال‌ها */}
+          {/* روند نمرات (AC4) */}
+          {summary.trends.length === 0 ? (
+            <EmptyState
+              title="هنوز نوبت سنجشی ثبت نشده است"
+              description="برای شروع سنجش مبتنی بر اندازه (MBC)، یک بستهٔ سنجش برای مراجع ارسال کنید؛ پس از تکمیل اولین فرم، روند نمرات و خلاصهٔ جلسه اینجا نمایش داده می‌شود."
+              action={
+                <Link
+                  href={tabHref("send")}
+                  className="mt-2 rounded-xl bg-cyan-700 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-cyan-800"
+                >
+                  ارسال اولین بستهٔ سنجش
+                </Link>
+              }
+            />
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {summary.trends.map((tr) => (
+                <SectionCard
+                  key={tr.code}
+                  id={`trend-${tr.code}`}
+                  title={tr.titleFa}
+                  extra={
+                    tr.latest && <RciBadge rci={tr.latest.rci} reliable={tr.latest.reliableChange} />
+                  }
+                >
+                  <TrendChart
+                    points={tr.points}
+                    bands={(tr.rule?.bands ?? []).map((b) => ({ min: b.min, max: b.max, label: b.label, color: b.color }))}
+                    yMax={Math.max(...(tr.rule?.bands ?? [{ max: tr.latest?.raw ?? 20 }]).map((b) => b.max)) + 1}
+                    direction={tr.direction}
+                  />
+                  {tr.code === "PHQ9" && (
+                    <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-5 text-slate-500">
+                      آیتم ۹ (افکار آسیب به خود) به‌صورت پرچم ایمنی رصد می‌شود؛ پاسخ مثبت به‌طور فوری هشدار بحرانی
+                      می‌سازد.
+                    </p>
+                  )}
+                </SectionCard>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ═══════════════ تب ۲: تاریخچه و تفسیر ═══════════════ */}
+      {tab === "history" && (
+        <div className="space-y-4">
           <SectionCard title="تاریخچه سنجش‌ها">
             {summary.history.length === 0 ? (
               <p className="py-4 text-center text-sm text-slate-500">هنوز فرمی ارسال نشده است.</p>
@@ -267,90 +403,101 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
               </div>
             )}
           </SectionCard>
-        </div>
 
-        {/* ─── ستون کنار: ارسال، هشدارها، انتظار، زمان‌بندی ─── */}
-        <div className="space-y-5">
-          <SectionCard title="ارسال بسته سنجش">
-            <SendAssessmentCard
-              clientId={summary.client.id}
-              instruments={instruments}
-              defaults={defaults}
-            />
-          </SectionCard>
+          {/* پاسخ‌های پرچم‌دار ایمنی */}
+          {summary.flaggedResponses.length > 0 && (
+            <SectionCard title="پاسخ‌های قابل‌توجه (آیتم ایمنی)">
+              <ul className="space-y-2">
+                {summary.flaggedResponses.map((f, i) => (
+                  <li key={i} className="rounded-xl border border-red-100 bg-red-50/60 px-3 py-2 text-sm">
+                    <span className="font-bold text-red-700">{jDate(new Date(f.dateISO))}</span>
+                    <span className="text-red-800"> — «{f.itemText}»</span>
+                    <span className="text-red-600"> (نمره {faNum(f.value)} از {faNum(f.maxValue)})</span>
+                  </li>
+                ))}
+              </ul>
+            </SectionCard>
+          )}
 
-          <SectionCard title={`هشدارهای باز (${faNum(summary.openAlerts.length)})`}>
-            {summary.openAlerts.length === 0 ? (
-              <p className="py-2 text-sm text-slate-500">هشدار بازی وجود ندارد.</p>
-            ) : (
-              <ul className="space-y-3">
-                {summary.openAlerts.map((a) => (
-                  <li
-                    key={a.id}
-                    className={`rounded-xl border p-3 text-sm ${
-                      a.severity === "critical" ? "border-red-200 bg-red-50" : "border-amber-200 bg-amber-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${ALERT_SEVERITY_STYLES[a.severity]?.chip}`}>
-                        {ALERT_SEVERITY_STYLES[a.severity]?.label ?? a.severity}
+          {/* پیش‌نویس تفسیر آزمون‌های تخصصی (۴.۶ — فاز ۱) */}
+          {summary.interpretationDrafts.length > 0 && (
+            <SectionCard title="پیش‌نویس تفسیر آزمون‌های تخصصی">
+              <p className="mb-3 text-xs leading-5 text-slate-500">
+                این متن‌ها به‌صورت خودکار تولید شده‌اند، تشخیص نیستند و جایگزین قضاوت بالینی نیستند؛ پیش از
+                گفت‌وگو با مراجع بازبینی شوند.
+              </p>
+              <div className="space-y-2">
+                {summary.interpretationDrafts.map((d) => (
+                  <details key={d.assessmentId} className="rounded-xl border border-slate-200 bg-slate-50/60">
+                    <summary className="cursor-pointer px-4 py-2.5 text-sm">
+                      <span className="font-bold text-slate-800">{d.instrumentTitle}</span>
+                      <span className="ms-2 text-xs text-slate-500">— {jDate(new Date(d.dateISO))}</span>
+                      <span className="ms-2 rounded-full bg-cyan-50 px-2 py-0.5 text-[11px] font-bold text-cyan-700">
+                        نمره {faNum(d.raw)}
                       </span>
-                      <span className="text-xs font-bold text-slate-600">{ALERT_TYPE_LABELS[a.type] ?? a.type}</span>
-                      <span className="ms-auto text-[11px] text-slate-400">{jDate(new Date(a.createdAtISO))}</span>
-                    </div>
-                    <p className={`mt-2 leading-6 ${a.severity === "critical" ? "text-red-800" : "text-amber-800"}`}>
-                      {a.message}
+                    </summary>
+                    <p className="whitespace-pre-wrap border-t border-slate-200 px-4 py-3 text-[13px] leading-7 text-slate-700">
+                      {d.draft}
                     </p>
-                    {a.severity === "critical" && (
-                      <p className="mt-2 text-[11px] leading-5 text-red-500">
-                        طبق پروتکل ایمنی، این هشدار تا رسیدگی درمانگر باز می‌ماند.
-                      </p>
-                    )}
-                    <div className="mt-2">
-                      <AlertActions alertId={a.id} status="open" />
-                    </div>
-                  </li>
+                  </details>
                 ))}
-              </ul>
-            )}
-          </SectionCard>
-
-          <SectionCard title="فرم‌های در انتظار مراجع">
-            {summary.pendingForms.length === 0 ? (
-              <p className="py-2 text-sm text-slate-500">فرم فعالی در انتظار نیست.</p>
-            ) : (
-              <ul className="space-y-2 text-sm">
-                {summary.pendingForms.map((f) => (
-                  <li key={f.id} className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
-                    <p className="font-bold text-slate-700">{f.instrumentTitle}</p>
-                    <p className="text-xs text-slate-500">
-                      ارسال: {jDateTime(new Date(f.sentAtISO))} — اعتبار تا {jDateTime(new Date(f.expiresAtISO))}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </SectionCard>
-
-          <SectionCard title="زمان‌بندی دوره‌ای">
-            <ScheduleControls
-              clientId={summary.client.id}
-              instruments={instruments.map((i) => ({ code: i.code, titleFa: i.titleFa }))}
-              current={summary.schedules}
-            />
-          </SectionCard>
-
-          <SectionCard title="یادداشت ایمنی درمانگر">
-            <p className="text-[11px] leading-5 text-slate-500">
-              پیام حمایتی که هنگام پاسخ پرخطر مراجع به او نمایش داده می‌شود، از بخش تنظیمات قابل ویرایش است و باید
-              توسط مشاور بالینی تأیید شود. متن پیش‌فرض سامانه:
-            </p>
-            <p className="mt-2 max-h-32 overflow-y-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-xs leading-6 text-slate-600">
-              {(t.safetyMessage || DEFAULT_SAFETY_MESSAGE).slice(0, 300)}
-            </p>
-          </SectionCard>
+              </div>
+            </SectionCard>
+          )}
         </div>
-      </div>
+      )}
+
+      {/* ═══════════════ تب ۳: ارسال و زمان‌بندی ═══════════════ */}
+      {tab === "send" && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-4">
+            <SectionCard title="ارسال بسته سنجش">
+              <SendAssessmentCard
+                clientId={summary.client.id}
+                instruments={instruments}
+                defaults={defaults}
+              />
+            </SectionCard>
+
+            <SectionCard title="زمان‌بندی دوره‌ای">
+              <ScheduleControls
+                clientId={summary.client.id}
+                instruments={instruments.map((i) => ({ code: i.code, titleFa: i.titleFa }))}
+                current={summary.schedules}
+              />
+            </SectionCard>
+          </div>
+
+          <div className="space-y-4">
+            <SectionCard title={`فرم‌های در انتظار مراجع (${faNum(summary.pendingForms.length)})`}>
+              {summary.pendingForms.length === 0 ? (
+                <p className="py-2 text-sm text-slate-500">فرم فعالی در انتظار نیست.</p>
+              ) : (
+                <ul className="space-y-2 text-sm">
+                  {summary.pendingForms.map((f) => (
+                    <li key={f.id} className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
+                      <p className="font-bold text-slate-700">{f.instrumentTitle}</p>
+                      <p className="text-xs text-slate-500">
+                        ارسال: {jDateTime(new Date(f.sentAtISO))} — اعتبار تا {jDateTime(new Date(f.expiresAtISO))}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </SectionCard>
+
+            <SectionCard title="یادداشت ایمنی درمانگر">
+              <p className="text-[11px] leading-5 text-slate-500">
+                پیام حمایتی که هنگام پاسخ پرخطر مراجع به او نمایش داده می‌شود، از بخش تنظیمات قابل ویرایش است و باید
+                توسط مشاور بالینی تأیید شود. متن پیش‌فرض سامانه:
+              </p>
+              <p className="mt-2 max-h-32 overflow-y-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-xs leading-6 text-slate-600">
+                {(t.safetyMessage || DEFAULT_SAFETY_MESSAGE).slice(0, 300)}
+              </p>
+            </SectionCard>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

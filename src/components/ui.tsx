@@ -73,14 +73,16 @@ export function SectionCard({
   extra,
   children,
   className = "",
+  id,
 }: {
   title?: string;
   extra?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
-    <section className={`rounded-2xl border border-slate-200 bg-white p-5 shadow-sm ${className}`}>
+    <section id={id} className={`scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm ${className}`}>
       {(title || extra) && (
         <div className="mb-4 flex items-center justify-between gap-2">
           {title && <h2 className="text-base font-bold text-slate-900">{title}</h2>}

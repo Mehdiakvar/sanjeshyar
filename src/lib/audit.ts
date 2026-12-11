@@ -29,6 +29,7 @@ export type AuditAction =
   | "report_view"
   | "report_export"
   | "intake_view"
+  | "intake_edit"
   | "intake_save"
   | "note_view"
   | "note_create"
@@ -92,6 +93,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   report_view: "مشاهده گزارش روند",
   report_export: "خروجی PDF گزارش",
   intake_view: "مشاهده فرم پذیرش",
+  intake_edit: "ویرایش فرم پذیرش",
   intake_save: "ذخیره فرم پذیرش",
   note_view: "مشاهده یادداشت جلسه",
   note_create: "ثبت یادداشت جلسه",
