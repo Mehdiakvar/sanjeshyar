@@ -1,16 +1,28 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { TriangleAlert, ClipboardList, NotebookPen, FileDown, ChevronLeft } from "lucide-react";
+import {
+  TriangleAlert,
+  ClipboardList,
+  NotebookPen,
+  FileDown,
+  ChevronLeft,
+  ShieldAlert,
+  HeartCrack,
+  Hourglass,
+  TrendingUp,
+  Activity,
+} from "lucide-react";
 import { getCurrentTherapist } from "@/lib/session";
 import { getClientSummary, listInstruments } from "@/lib/queries";
 import { logAudit } from "@/lib/audit";
 import TrendChart from "@/components/TrendChart";
 import SendAssessmentCard from "@/components/SendAssessmentCard";
+import QuickSend from "@/components/QuickSend";
 import ClientActions from "@/components/ClientActions";
 import AlertActions from "@/components/AlertActions";
 import ScheduleControls from "@/components/ScheduleControls";
 import { BandBadge, DeltaBadge, EmptyState, RciBadge, SectionCard } from "@/components/ui";
-import { ALERT_SEVERITY_STYLES, ALERT_TYPE_LABELS } from "@/lib/bands";
+import { ALERT_SEVERITY_STYLES, ALERT_TYPE_LABELS, BAND_STYLES } from "@/lib/bands";
 import { jDate, jDateTime } from "@/lib/jalali";
 import { faNum } from "@/lib/fa";
 import { DEFAULT_SAFETY_MESSAGE } from "@/lib/constants";
@@ -57,6 +69,18 @@ export default async function ClientPage({
   const hasCritical = summary.openAlerts.some((a) => a.severity === "critical");
   const initial = Array.from(summary.client.displayName.trim())[0] ?? "؟";
 
+  // ─── سنتز بالینی «تصویر امروز» — هم‌ارزی هشدارهای باز (توصیهٔ مرحله ۱: B-3) ───
+  const openTypes = new Set(summary.openAlerts.map((a) => a.type));
+  const hasSafety = openTypes.has("safety");
+  const hasAllianceIssue = openTypes.has("dropout_risk");
+  const hasDeterioration = openTypes.has("deterioration");
+  const hasStagnation = openTypes.has("no_progress");
+  const themeCount = [hasSafety, hasAllianceIssue, hasDeterioration, hasStagnation].filter(Boolean).length;
+  const showSynthesis = themeCount >= 2;
+  const ruptureWithSymptoms = hasAllianceIssue && (hasDeterioration || hasStagnation);
+
+  const trendCodeSet = new Set(summary.trends.map((tr) => tr.code));
+
   const tabHref = (k: TabKey) => `/clients/${id}${k === "summary" ? "" : `?tab=${k}`}`;
 
   return (
@@ -81,6 +105,63 @@ export default async function ClientPage({
           >
             بازنگری ارزیابی ریسک
           </Link>
+        </div>
+      )}
+
+      {/* ─── یادآور پذیرش ناقص — ایمنی (توصیهٔ مرحله ۱: B-6) ─── */}
+      {!summary.intake && (
+        <div
+          className={`flex flex-wrap items-center gap-3 rounded-2xl border-2 px-5 py-3.5 ${
+            summary.redFlag ? "border-red-400 bg-red-50" : "border-amber-300 bg-amber-50"
+          }`}
+        >
+          <ClipboardList className={`h-6 w-6 shrink-0 ${summary.redFlag ? "text-red-600" : "text-amber-600"}`} />
+          <p className={`text-sm font-bold ${summary.redFlag ? "text-red-800" : "text-amber-800"}`}>
+            فرم پذیرش (CC، ارزیابی ریسک C-SSRS، MSE و…) تکمیل نشده است
+            {summary.redFlag && " — روی پروندهٔ پرخطر، تکمیل ارزیابی ریسک اولویت دارد"}
+          </p>
+          <Link
+            href={`/clients/${summary.client.id}/intake/edit`}
+            className={`ms-auto rounded-xl px-4 py-2 text-sm font-bold text-white transition ${
+              summary.redFlag ? "bg-red-600 hover:bg-red-700" : "bg-amber-500 hover:bg-amber-600"
+            }`}
+          >
+            تکمیل فرم پذیرش
+          </Link>
+        </div>
+      )}
+
+      {/* ─── نوار «تصویر بالینی امروز» — سنتز هشدارهای هم‌زمان (توصیهٔ مرحله ۱: B-3) ─── */}
+      {showSynthesis && (
+        <div className="flex flex-wrap items-start gap-3 rounded-2xl bg-slate-900 px-5 py-4 text-white shadow-md">
+          <Activity className="mt-0.5 h-6 w-6 shrink-0 text-cyan-300" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-black text-cyan-200">تصویر بالینی امروز — هم‌ارزی {faNum(themeCount)} مضمون باز</p>
+            <p className="mt-1 text-[13px] leading-6 text-slate-200">
+              {ruptureWithSymptoms ? (
+                <>
+                  الگوی هم‌زمانِ «<span className="font-bold text-white">تضعیف اتحاد درمانی</span>» و «
+                  <span className="font-bold text-white">{hasDeterioration ? "تشدید علائم" : "توقف پیشرفت"}</span>»
+                  روی این پرونده دیده می‌شود. پیش از ادامهٔ پروتکل درمان، در جلسهٔ بعد ابتدا رابطهٔ درمانی را بررسی کنید
+                  (گفت‌وگو دربارهٔ خودِ درمان و هرگونه نارضایتی مراجع). این جمع‌بندی خودکار، فرضیهٔ بالینی است — نه تشخیص.
+                </>
+              ) : (
+                <>
+                  چند مضمون هشدار به‌طور هم‌زمان باز است
+                  {hasSafety && " (شامل ایمنی)"}. مرور توأمان الگوها پیش از تصمیم بعدی توصیه می‌شود.
+                  این جمع‌بندی خودکار، فرضیهٔ بالینی است — نه تشخیص.
+                </>
+              )}
+            </p>
+          </div>
+          {hasAllianceIssue && (
+            <Link
+              href="#trend-SRS"
+              className="shrink-0 rounded-xl border border-cyan-400/50 bg-cyan-500/10 px-4 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/20"
+            >
+              مشاهدهٔ روند اتحاد درمانی
+            </Link>
+          )}
         </div>
       )}
 
@@ -132,6 +213,12 @@ export default async function ClientPage({
 
         {/* اکشن‌های اصلی پرونده */}
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+          {/* ارسال سریع بستهٔ پیش‌فرض — پرتکرارترین کار روزانه (توصیهٔ مرحله ۱: B-7) */}
+          <QuickSend
+            clientId={summary.client.id}
+            instruments={instruments.map((i) => ({ code: i.code, titleFa: i.titleFa, estMinutes: i.estMinutes }))}
+            defaults={defaults}
+          />
           <Link
             href={`/clients/${summary.client.id}/intake`}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-bold transition hover:bg-cyan-50 ${
@@ -199,14 +286,18 @@ export default async function ClientPage({
       {/* ═══════════════ تب ۱: خلاصهٔ جلسه ═══════════════ */}
       {tab === "summary" && (
         <div className="space-y-4">
-          {/* کاشی‌های نگاه سریع */}
+          {/* کاشی‌های نگاه سریع — نوار رنگی هم‌خانوادهٔ باند شدت (بازبینی مرحله ۱: C-2) */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             {summary.trends.map((tr) =>
               tr.latest ? (
                 <Link
                   key={tr.code}
                   href={`#trend-${tr.code}`}
-                  className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-cyan-300 hover:shadow"
+                  className="group rounded-2xl border border-slate-200 border-s-4 bg-white p-4 shadow-sm transition hover:border-cyan-300 hover:shadow"
+                  style={{
+                    borderInlineStartColor:
+                      BAND_STYLES[tr.latest.band?.color as keyof typeof BAND_STYLES]?.hex ?? "#e2e8f0",
+                  }}
                   title={`روند ${tr.titleFa}`}
                 >
                   <p className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
@@ -270,37 +361,82 @@ export default async function ClientPage({
             </Link>
           </div>
 
-          {/* هشدارهای باز — ایمنی هر جلسه */}
+          {/* هشدارهای باز — ایمنی هر جلسه؛ تفکیک بصری هر نوع (توصیهٔ مرحله ۱: B-2) */}
           {summary.openAlerts.length > 0 && (
             <SectionCard id="alerts" title={`هشدارهای باز (${faNum(summary.openAlerts.length)})`}>
               <ul className="space-y-3">
-                {summary.openAlerts.map((a) => (
-                  <li
-                    key={a.id}
-                    className={`rounded-xl border p-3 text-sm ${
-                      a.severity === "critical" ? "border-red-200 bg-red-50" : "border-amber-200 bg-amber-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${ALERT_SEVERITY_STYLES[a.severity]?.chip}`}>
-                        {ALERT_SEVERITY_STYLES[a.severity]?.label ?? a.severity}
+                {summary.openAlerts.map((a) => {
+                  const isSafety = a.type === "safety";
+                  const isDropout = a.type === "dropout_risk";
+                  const isDeterioration = a.type === "deterioration";
+                  const Icon = isSafety
+                    ? ShieldAlert
+                    : isDropout
+                      ? HeartCrack
+                      : isDeterioration
+                        ? TrendingUp
+                        : Hourglass;
+                  const iconCls = isSafety
+                    ? "bg-red-100 text-red-600"
+                    : isDropout
+                      ? "bg-violet-100 text-violet-600"
+                      : isDeterioration
+                        ? "bg-orange-100 text-orange-600"
+                        : "bg-amber-100 text-amber-600";
+                  const borderBg = isSafety
+                    ? "border-red-200 bg-red-50"
+                    : isDropout
+                      ? "border-violet-200 bg-violet-50/60"
+                      : isDeterioration
+                        ? "border-orange-200 bg-orange-50/60"
+                        : "border-amber-200 bg-amber-50/60";
+                  const textCls = isSafety
+                    ? "text-red-800"
+                    : isDropout
+                      ? "text-violet-900"
+                      : isDeterioration
+                        ? "text-orange-900"
+                        : "text-amber-900";
+                  return (
+                    <li key={a.id} className={`flex gap-3 rounded-xl border p-3 text-sm ${borderBg}`}>
+                      <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${iconCls}`}>
+                        <Icon className="h-5 w-5" />
                       </span>
-                      <span className="text-xs font-bold text-slate-600">{ALERT_TYPE_LABELS[a.type] ?? a.type}</span>
-                      <span className="ms-auto text-[11px] text-slate-400">{jDate(new Date(a.createdAtISO))}</span>
-                    </div>
-                    <p className={`mt-2 leading-6 ${a.severity === "critical" ? "text-red-800" : "text-amber-800"}`}>
-                      {a.message}
-                    </p>
-                    {a.severity === "critical" && (
-                      <p className="mt-2 text-[11px] leading-5 text-red-500">
-                        طبق پروتکل ایمنی، این هشدار تا رسیدگی درمانگر باز می‌ماند.
-                      </p>
-                    )}
-                    <div className="mt-2">
-                      <AlertActions alertId={a.id} status="open" />
-                    </div>
-                  </li>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${ALERT_SEVERITY_STYLES[a.severity]?.chip}`}>
+                            {ALERT_SEVERITY_STYLES[a.severity]?.label ?? a.severity}
+                          </span>
+                          <span className="text-xs font-black text-slate-700">{ALERT_TYPE_LABELS[a.type] ?? a.type}</span>
+                          <span className="text-[11px] text-slate-400">{jDate(new Date(a.createdAtISO))}</span>
+                        </div>
+                        <p className={`mt-1.5 leading-6 ${textCls}`}>{a.message}</p>
+                        {isSafety && (
+                          <p className="mt-1.5 text-[11px] leading-5 text-red-500">
+                            طبق پروتکل ایمنی، این هشدار تا رسیدگی درمانگر باز می‌ماند.
+                          </p>
+                        )}
+                        {isDropout && (
+                          <p className="mt-1.5 text-[11px] leading-5 text-violet-600">
+                            اقدام پیشنهادی: پیش از ادامهٔ پروتکل، دربارهٔ خودِ رابطهٔ درمانی با مراجع گفت‌وگو کنید (ترمیم گسست).
+                          </p>
+                        )}
+                        <div className="mt-2">
+                          <AlertActions
+                            alertId={a.id}
+                            status="open"
+                            showHint
+                            trendHref={
+                              a.instrumentCode && trendCodeSet.has(a.instrumentCode)
+                                ? `#trend-${a.instrumentCode}`
+                                : undefined
+                            }
+                          />
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </SectionCard>
           )}
@@ -321,10 +457,12 @@ export default async function ClientPage({
             />
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
-              {summary.trends.map((tr) => (
+              {summary.trends.map((tr, i) => (
                 <SectionCard
                   key={tr.code}
                   id={`trend-${tr.code}`}
+                  /* آخرین نمودارِ فرد، تمام‌عرض — خانهٔ خالی حذف شود (توصیهٔ مرحله ۱: B-4) */
+                  className={i === summary.trends.length - 1 && summary.trends.length % 2 === 1 ? "lg:col-span-2" : ""}
                   title={tr.titleFa}
                   extra={
                     tr.latest && <RciBadge rci={tr.latest.rci} reliable={tr.latest.reliableChange} />

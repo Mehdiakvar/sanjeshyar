@@ -89,6 +89,32 @@ export default function IntakeDocument({ data, redFlagActive }: { data: IntakeDa
           این سند بخشی از پروندهٔ بالینی مراجع است؛ مطابق ساختار استاندارد CC / HPI / Risk (C-SSRS) / MSE / History / DSM-5-TR-ICD-11
           تنظیم شده و تنها برای استفادهٔ حرفه‌ای درمانگر است.
         </p>
+        {/* خلاصهٔ سریع — چشم درمانگر در نگاه اول به همین سه چیپ نیاز دارد (بازبینی مرحله ۱: E-2) */}
+        {(data.cc.trim() || data.hpi.severity || r.overall !== "low" || data.dx.primaryCode) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {data.cc.trim() && (
+              <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1 text-[12px] font-bold text-cyan-800">
+                <span className="shrink-0 rounded-md bg-white/70 px-1 font-mono text-[10px]">CC</span>
+                <span className="truncate">{data.cc.trim()}</span>
+              </span>
+            )}
+            {data.hpi.severity && (
+              <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-[12px] font-bold text-slate-700">
+                شدت: {data.hpi.severity}
+                {data.hpi.course && <span className="font-normal text-slate-400"> — سیر: {data.hpi.course}</span>}
+              </span>
+            )}
+            <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-[12px] font-bold text-slate-700">
+              ریسک کلی: <RiskChip level={labelOf(RISK_OVERALL_LEVELS, r.overall)} tone={overallTone(r.overall)} />
+            </span>
+            {data.dx.primaryLabel && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-[12px] font-bold text-violet-800">
+                تشخیص: {data.dx.primaryLabel}
+                {data.dx.provisional && <span className="font-normal text-violet-500">(پیش‌رو)</span>}
+              </span>
+            )}
+          </div>
+        )}
       </header>
 
       {/* ۱ — شکایت اصلی */}

@@ -59,6 +59,29 @@ export default function AssessFlow(props: Props) {
   const likertItems = props.items.filter((i) => i.options.type === "likert").length;
   const rangeItems = props.items.length - likertItems;
 
+  /**
+   * پس از پاسخ، پرسش بی‌پاسخ بعدی به مرکز صفحه اسکرول می‌شود —
+   * رفع باگ پوشش گزینه‌ها زیر نوار چسبان در اسکرول میانی (بازبینی مرحله ۱: A-1)
+   * و تسریع طبیعی تکمیل فرم. منطق ثبت پاسخ بی‌تغییر است.
+   */
+  const answer = useCallback(
+    (itemId: string, value: number) => {
+      setAnswers((a) => {
+        const next = { ...a, [itemId]: value };
+        const remaining = props.items.find((i) => next[i.id] === undefined);
+        if (remaining) {
+          requestAnimationFrame(() => {
+            document
+              .getElementById(`q-${remaining.id}`)
+              ?.scrollIntoView({ behavior: "smooth", block: "center" });
+          });
+        }
+        return next;
+      });
+    },
+    [props.items]
+  );
+
   // ── آفلاین ۱: بازیابی پاسخ‌های ذخیره‌شده هنگام ورود به فرم
   useEffect(() => {
     if (step !== "form") return;
@@ -291,7 +314,7 @@ export default function AssessFlow(props: Props) {
 
       {/* ─── گام ۳: فرم سنجش ─── */}
       {step === "form" && (
-        <div className="space-y-4">
+        <div className="space-y-4 pb-32">
           <div className="rounded-2xl border border-cyan-200 bg-cyan-50 p-4 text-sm leading-7 text-cyan-900">
             <p className="font-black">{props.instrument.titleFa}</p>
             <p className="mt-1">{props.instrument.introFa}</p>
@@ -302,17 +325,38 @@ export default function AssessFlow(props: Props) {
             </p>
           </div>
 
+          {/* اطمینان‌بخشی ذخیرهٔ خودکار — ثابت و بالای فرم (از نوار چسبان خارج شد) */}
+          <p className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs leading-6 text-slate-500">
+            <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+            پاسخ‌های شما همان لحظه روی همین دستگاه ذخیره می‌شود؛ اگر اینترنت قطع شد، با وصل‌شدن خودکار ارسال می‌گردد.
+          </p>
+
           {draftRestored && (
             <div className="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2 text-xs leading-6 text-cyan-800">
               پاسخ‌های ذخیره‌شده قبلی شما بازیابی شد؛ می‌توانید ادامه دهید یا تغییرشان دهید.
             </div>
           )}
 
-          {props.items.map((item) => (
-            <div key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <p className="font-bold leading-7 text-slate-800">
-                <span className="ms-1 text-cyan-700">{faNum(item.order)}.</span> {item.textFa}
-              </p>
+          {props.items.map((item) => {
+            const answered = answers[item.id] !== undefined;
+            return (
+            <div
+              key={item.id}
+              id={`q-${item.id}`}
+              className={`scroll-mt-6 rounded-2xl border bg-white p-4 shadow-sm transition ${
+                answered ? "border-cyan-200 bg-cyan-50/40" : "border-slate-200"
+              }`}
+            >
+              <div className="flex items-start gap-2">
+                <p className="flex-1 font-bold leading-7 text-slate-800">
+                  <span className="ms-1 text-cyan-700">{faNum(item.order)}.</span> {item.textFa}
+                </p>
+                {answered && (
+                  <span className="mt-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-cyan-700 text-[11px] font-black text-white">
+                    ✓
+                  </span>
+                )}
+              </div>
               {item.options.type === "likert" ? (
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   {item.options.labels.map((label, idx) => {
@@ -321,13 +365,15 @@ export default function AssessFlow(props: Props) {
                     return (
                       <button
                         key={label}
-                        onClick={() => setAnswers((a) => ({ ...a, [item.id]: value }))}
-                        className={`rounded-xl border px-3 py-3 text-sm font-bold transition ${
+                        onClick={() => answer(item.id, value)}
+                        aria-pressed={checked}
+                        className={`flex min-h-[52px] items-center justify-center gap-1.5 rounded-xl border px-3 py-3 text-sm font-bold transition active:scale-[.98] ${
                           checked
-                            ? "border-cyan-600 bg-cyan-700 text-white shadow"
+                            ? "border-cyan-700 bg-cyan-700 text-white shadow"
                             : "border-slate-200 bg-white text-slate-600 hover:border-cyan-300 hover:bg-cyan-50"
                         }`}
                       >
+                        {checked && <span className="text-xs">✓</span>}
                         {label}
                       </button>
                     );
@@ -343,9 +389,7 @@ export default function AssessFlow(props: Props) {
                     step={1}
                     dir="ltr"
                     value={answers[item.id] ?? 5}
-                    onChange={(e) =>
-                      setAnswers((a) => ({ ...a, [item.id]: Number(e.target.value) }))
-                    }
+                    onChange={(e) => answer(item.id, Number(e.target.value))}
                   />
                   <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
                     <span>{item.options.lowLabel}</span>
@@ -357,23 +401,28 @@ export default function AssessFlow(props: Props) {
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
 
+          {/* نوار چسبان تک‌ردیفه — بدون پوشاندن گزینه‌ها (بازبینی مرحله ۱: A-1) */}
           <div className="sticky bottom-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
-            <div className="mb-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="h-full rounded-full bg-cyan-600 transition-all"
-                style={{ width: `${(answeredCount / props.items.length) * 100}%` }}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-bold text-slate-500">
-                {faNum(answeredCount)} از {faNum(props.items.length)} پاسخ‌داده‌شده
+            <div className="flex items-center gap-3">
+              <div className="h-3 min-w-16 flex-1 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-cyan-600 transition-all"
+                  style={{ width: `${(answeredCount / props.items.length) * 100}%` }}
+                />
+              </div>
+              <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-black text-slate-600">
+                {faNum(Math.round((answeredCount / props.items.length) * 100))}٪
+              </span>
+              <span className="shrink-0 text-xs font-bold text-slate-500">
+                {faNum(answeredCount)} از {faNum(props.items.length)}
               </span>
               <button
                 onClick={submit}
                 disabled={!allAnswered || loading}
-                className="rounded-xl bg-cyan-700 px-6 py-3 font-bold text-white transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-40"
+                className="ms-auto shrink-0 rounded-xl bg-cyan-700 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {loading ? "در حال ثبت…" : "ثبت پاسخ‌ها"}
               </button>

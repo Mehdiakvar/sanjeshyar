@@ -21,9 +21,12 @@ type NoteRow = {
 export default function NotesPanel({
   clientId,
   initialNotes,
+  suggestedSessionNo,
 }: {
   clientId: string;
   initialNotes: NoteRow[];
+  /** پیش‌فرض هوشمند شمارهٔ جلسه = بزرگ‌ترین شمارهٔ ثبت‌شده + ۱ (توصیهٔ مرحله ۱: C-2) */
+  suggestedSessionNo?: number;
 }) {
   const [notes, setNotes] = useState<NoteRow[]>(initialNotes);
   const [editor, setEditor] = useState<{ mode: "new" } | { mode: "edit"; note: EditingNote } | null>(null);
@@ -83,6 +86,7 @@ export default function NotesPanel({
         <NoteEditor
           clientId={clientId}
           note={editor.mode === "edit" ? editor.note : null}
+          suggestedSessionNo={suggestedSessionNo}
           onCancel={() => setEditor(null)}
           onSaved={async (msg) => {
             setToast(msg);

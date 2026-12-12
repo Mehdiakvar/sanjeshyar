@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { ChevronDown } from "lucide-react";
 
 /** اقدامات مدیریت مراجع: تغییر وضعیت و حذف کامل داده (AC7) */
 export default function ClientActions({
@@ -84,13 +85,23 @@ export default function ClientActions({
         >
           ختم درمان
         </button>
-        <button
-          onClick={() => setConfirming(true)}
-          className="rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100"
-        >
-          حذف کامل داده‌ها
-        </button>
       </div>
+
+      {/* اقدامات مخرب — تاشو و دور از دسترسِ کلیک‌های روزانه (توصیهٔ مرحله ۱: B-5) */}
+      <details className="group">
+        <summary className="inline-flex w-fit cursor-pointer list-none items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-400 transition hover:text-red-500">
+          اقدامات مدیریتی
+          <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" />
+        </summary>
+        <div className="mt-2">
+          <button
+            onClick={() => setConfirming(true)}
+            className="rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100"
+          >
+            حذف کامل داده‌ها
+          </button>
+        </div>
+      </details>
 
       {confirming && (
         <div className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm">

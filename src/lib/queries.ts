@@ -234,6 +234,8 @@ export type ClientSummary = {
     severity: string;
     message: string;
     createdAtISO: string;
+    /** کد مقیاس عامل هشدار (از meta) — برای پیوند مستقیم به نمودار روند */
+    instrumentCode: string | null;
   }[];
   recentAlerts: {
     id: string;
@@ -422,7 +424,15 @@ export async function getClientSummary(
     trends,
     openAlerts: alerts
       .filter((a) => a.status === "open")
-      .map((a) => ({ id: a.id, type: a.type, severity: a.severity, message: a.message, createdAtISO: a.createdAt.toISOString() })),
+      .map((a) => ({
+        id: a.id,
+        type: a.type,
+        severity: a.severity,
+        message: a.message,
+        createdAtISO: a.createdAt.toISOString(),
+        instrumentCode:
+          (a.meta as { instrument?: string } | null)?.instrument ?? null,
+      })),
     recentAlerts: alerts.slice(0, 10).map((a) => ({
       id: a.id,
       type: a.type,

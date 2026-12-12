@@ -172,12 +172,15 @@ export type EditingNote = {
 export default function NoteEditor({
   clientId,
   note,
+  suggestedSessionNo,
   onCancel,
   onSaved,
   onDeleted,
 }: {
   clientId: string;
   note: EditingNote | null; // null = یادداشت جدید
+  /** پیش‌فرض هوشمند شمارهٔ جلسه (بزرگ‌ترین شمارهٔ قبلی + ۱) */
+  suggestedSessionNo?: number;
   onCancel: () => void;
   onSaved: (msg: string) => void;
   onDeleted: () => void;
@@ -185,7 +188,9 @@ export default function NoteEditor({
   const isNew = note === null;
   const [format, setFormat] = useState<NoteFormat>(note?.format ?? "soap");
   const [chosen, setChosen] = useState<boolean>(!isNew); // برای یادداشت جدید ابتدا انتخاب قالب
-  const [sessionNo, setSessionNo] = useState<string>(note?.sessionNo ? String(note.sessionNo) : "");
+  const [sessionNo, setSessionNo] = useState<string>(
+    note?.sessionNo ? String(note.sessionNo) : suggestedSessionNo ? String(suggestedSessionNo) : ""
+  );
   const [content, setContent] = useState<NoteContent>(
     note?.content ?? emptyContent("soap")
   );

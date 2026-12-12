@@ -1,6 +1,7 @@
 /**
  * بررسی رندر صفحات نسخهٔ ۲ روی محیط آنلاین (UI-level، فراتر از API تست‌های اصلی)
  * نسخهٔ ۲.۱: نمای تب‌دار پرونده + جدایی حالت نمایش/ویرایش فرم پذیرش (ویزارد گام‌به‌گام)
+ * نسخهٔ ۲.۲: بهبود UX بر اساس ارزیابی تخصصی — یادآور پذیرش، ارسال سریع، اقدامات مدیریتی تاشو، کاشی‌های فیلترپذیر
  * اجرا: BASE_URL=https://sanjeshyar.onrender.com node scripts/live-page-check.mjs
  */
 const BASE = process.env.BASE_URL || "http://localhost:3000";
@@ -56,7 +57,7 @@ let clientId = null;
   check("ایجاد مراجع", Boolean(clientId));
 }
 
-// ۴) صفحهٔ پرونده — نمای تب‌دار
+// ۴) صفحهٔ پرونده — نمای تب‌دار + بهبودهای UX نسخهٔ ۲.۲
 {
   const r = await call(`/clients/${clientId}`);
   const html = await r.text();
@@ -68,6 +69,12 @@ let clientId = null;
   check("نوار تب‌ها: «ارسال و زمان‌بندی»", html.includes("ارسال و زمان‌بندی"));
   check("کاشی «هشدارهای باز»", html.includes("هشدارهای باز"));
   check("بدون ریسک → نوار قرمز فعلاً نیست", !html.includes("پروندهٔ پرخطر"));
+  // ۲.۲ — یادآور پذیرش ناقص (مراجع تازه‌ساخت پذیرش ندارد)
+  check("۲.۲: یادآور «تکمیل فرم پذیرش» برای پذیرش ناقص", html.includes("تکمیل فرم پذیرش"));
+  // ۲.۲ — ارسال سریع بستهٔ پیش‌فرض در سربرگ
+  check("۲.۲: دکمهٔ ارسال سریع بستهٔ پیش‌فرض", html.includes("ارسال بستهٔ پیش‌فرض"));
+  // ۲.۲ — اقدام مخرب در بخش تاشو
+  check("۲.۲: بخش تاشوی «اقدامات مدیریتی»", html.includes("اقدامات مدیریتی"));
 }
 
 // ۵) فرم پذیرشِ خالی → ریدایرکت به حالت ویرایش (ویزارد)
@@ -143,6 +150,22 @@ let clientId = null;
   const r2 = await call(`/api/dx?q=افسردگی`);
   const b2 = await r2.json();
   check("جستجوی تشخیص با نام فارسی", (b2?.results ?? []).length > 0);
+}
+
+// ۹) بهبودهای UX نسخهٔ ۲.۲ — کاشی‌های آماری فیلترپذیر و صفحهٔ هشدارها
+{
+  const rc = await call("/caseload");
+  const hc = await rc.text();
+  check("صفحهٔ نمای کل ۲۰۰", rc.status === 200);
+  check("۲.۲: کاشی آماری پیوند فیلتر «نیازمند توجه»", hc.includes("/caseload?filter=attention"));
+  check("۲.۲: کاشی آماری پیوند فیلتر «در حال بهبود»", hc.includes("/caseload?filter=improving"));
+  check("۲.۲: نمای کل با فیلتر URL (۲۰۰)", (await call("/caseload?filter=attention")).status === 200);
+
+  const ra = await call("/alerts");
+  check("۲.۲: صفحهٔ هشدارها ۲۰۰", ra.status === 200);
+
+  const rp = await call(`/clients/${clientId}/report`);
+  check("۲.۲: صفحهٔ گزارش روند ۲۰۰", rp.status === 200);
 }
 
 console.log("──────────────────────────────");

@@ -280,14 +280,16 @@ export default function IntakeForm({
               <h2 className="mb-3 flex items-center gap-2 text-base font-black text-slate-900">
                 <span className="rounded-lg bg-cyan-50 px-2 py-0.5 font-mono text-xs text-cyan-700">CC</span>
                 شکایت اصلی (Chief Complaint)
+                <span className="text-xs font-bold text-red-500">*</span>
               </h2>
               <Field
                 label="شکایت اصلی مراجع — به بیان خودش"
-                hint="مثلاً: «دو ماه است خوابم به هم خورده و حوصلهٔ هیچ‌کدام از کارهایم را ندارم.»"
+                hint="مثلاً: «دو ماه است خوابم به هم خورده و حوصلهٔ هیچ‌کدام از کارهایم را ندارم.» — بدون این بخش، سند پذیرش بی‌سرمایه می‌شود."
                 value={data.cc}
                 onChange={(v) => setData((d) => ({ ...d, cc: v }))}
                 rows={3}
                 placeholder="شرح کوتاه شکایت با نقل‌قول مراجع…"
+                required
               />
             </section>
 

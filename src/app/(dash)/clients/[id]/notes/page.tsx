@@ -5,7 +5,9 @@ import { getCurrentTherapist } from "@/lib/session";
 import { getClientSummary } from "@/lib/queries";
 import { logAudit } from "@/lib/audit";
 import NotesPanel from "@/components/NotesPanel";
-import { jDateTime } from "@/lib/jalali";
+import { BandBadge } from "@/components/ui";
+import { jDateTime, jDate } from "@/lib/jalali";
+import { faNum } from "@/lib/fa";
 
 export const metadata = { title: "یادداشت‌های جلسه" };
 
@@ -68,8 +70,35 @@ export default async function NotesPage({ params }: { params: Promise<{ id: stri
         </div>
       )}
 
+      {/* آخرین سنجش‌ها در دسترس حین نگارش — بدون نیاز به حافظهٔ درمانگر (توصیهٔ مرحله ۱: C-1) */}
+      {summary.trends.filter((tr) => tr.latest).length > 0 && (
+        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+          <p className="text-xs font-bold text-slate-500">آخرین سنجش‌های مراجع — برای درج در بخش «مشاهدهٔ عینی» یادداشت</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {summary.trends
+              .filter((tr) => tr.latest)
+              .map((tr) => (
+                <span
+                  key={tr.code}
+                  className="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs"
+                >
+                  <span dir="ltr" className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                    {tr.code}
+                  </span>
+                  <span className="font-black text-slate-800">{faNum(tr.latest!.raw)}</span>
+                  <BandBadge band={tr.latest!.band} />
+                  <span className="text-[10px] text-slate-400">{jDate(new Date(tr.latest!.dateISO))}</span>
+                </span>
+              ))}
+          </div>
+        </div>
+      )}
+
       <NotesPanel
         clientId={id}
+        suggestedSessionNo={
+          notes.reduce((m, n) => Math.max(m, n.sessionNo ?? 0), 0) + 1
+        }
         initialNotes={notes.map((n) => ({
           id: n.id,
           format: n.format,
